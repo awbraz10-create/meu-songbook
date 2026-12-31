@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e8660c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Meu SongBook 20.3</title><style>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e8660c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Meu SongBook 20.4</title><style>
 :root{--bg:#f4f2ef;--card:#fff;--ink:#1d1c1a;--mut:#6f6a63;--line:#e4dfd8;--acc:#e8660c;--ch:#d35400;--soft:#f1ece5;font-family:system-ui,Roboto,Arial,sans-serif}
 .dark{--bg:#0f1012;--card:#191b1f;--ink:#f1efec;--mut:#a09a92;--line:#2d3036;--ch:#ffa04d;--soft:#262a30}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
@@ -40,12 +40,14 @@ textarea{height:42vh;font:14px/1.4 Consolas,monospace;white-space:pre}
 .chd:empty{padding:0}.chd.free{width:0;padding:0;white-space:nowrap;overflow:visible}
 .chd.free .ch{position:relative;z-index:1}
 .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.nav{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#songsView .filters{grid-template-columns:1.6fr 1.1fr 1.1fr 1.2fr}
+@media(max-width:650px){#songsView .filters{grid-template-columns:1fr}#home .bar{flex-wrap:wrap}#home .bar h1{flex-basis:100%}}
 </style></head><body>
 <div id="home" class="screen">
-<div class="bar"><h1>🎸 Meu <span>SongBook</span></h1><button id="tabSongs" class="on">Músicas</button><button id="tabSets">Repertórios</button><button id="moreBtn" aria-label="Mais opções">⋯</button></div>
+<div class="bar"><h1>🎸 Meu <span>SongBook</span></h1><button id="tabSongs" class="on">Músicas</button><button id="tabSets">Repertórios</button><label class="btn pri">+ Importar<input id="files" type="file" accept=".txt,text/plain" multiple hidden></label><button id="moreBtn" aria-label="Mais opções">⋯</button></div>
 <div class="scroll"><div class="wrap">
-<section id="songsView"><div class="filters"><input id="search" type="search" placeholder="Buscar título ou artista"><select id="artistFilter"></select><select id="genreFilter"></select></div>
-<label class="btn pri">+ Importar TXT<input id="files" type="file" accept=".txt,text/plain" multiple hidden></label><button id="yearsBtn" hidden>Buscar anos deste artista</button><div id="songs"></div></section>
+<section id="songsView"><div class="filters"><input id="search" type="search" placeholder="Buscar título ou artista"><select id="artistFilter"></select><select id="genreFilter"></select><select id="sortBy" aria-label="Ordenar músicas"><option value="recent">Mais recentes</option><option value="played">Últimas tocadas</option><option value="alpha">A–Z por artista</option><option value="song">A–Z por música</option><option value="year">Ano (novas antes)</option></select></div>
+<button id="yearsBtn" hidden>Buscar anos deste artista</button><div id="songs"></div></section>
 <section id="setsView" hidden><div class="row"><input id="setName" placeholder="Nome do novo repertório"><button id="setCreate" class="pri">+ Criar</button></div><div id="sets"></div></section>
 </div></div></div>
 
@@ -62,7 +64,7 @@ textarea{height:42vh;font:14px/1.4 Consolas,monospace;white-space:pre}
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id),KEY='meuSongbook_v1',PREF='meuSongbook_pref';
-let db={songs:[],sets:[]},pref={size:22,speed:3,dark:false},selected=null,activeSet='',adjust=false,picked=null,timer=null,acc=0,wake=null,toastT=null,keyTest=false;
+let db={songs:[],sets:[]},pref={size:22,speed:3,dark:false,sort:'recent'},selected=null,activeSet='',adjust=false,picked=null,timer=null,acc=0,wake=null,toastT=null,keyTest=false;
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.songs)&&Array.isArray(d.sets))db=d}catch(e){}
 try{Object.assign(pref,JSON.parse(localStorage.getItem(PREF)))}catch(e){}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -135,9 +137,11 @@ $('left').onclick=()=>nudge(-1);$('right').onclick=()=>nudge(1);
 $('adjustBtn').onclick=()=>{adjust=!adjust;picked=null;stop();$('adjustBar').hidden=!adjust;$('adjustBtn').classList.toggle('on',adjust);renderSheet()};
 
 /* ---------- navegação, pedal e rolagem ---------- */
-const queue=()=>{const set=db.sets.find(x=>x.id===activeSet);return set?set.ids.filter(id=>db.songs.some(s=>s.id===id)):visibleSongs().map(s=>s.id)};
+const queue=()=>{const set=db.sets.find(x=>x.id===activeSet);return (set?set.ids:libQueue).filter(id=>db.songs.some(s=>s.id===id))};
+let libQueue=[];
+const markPlayed=()=>{const s=current();if(s){s.played=Date.now();persist()}};
 async function keepAwake(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
-function openSong(id,setId){selected=id;activeSet=setId||'';adjust=false;picked=null;$('adjustBar').hidden=true;$('adjustBtn').classList.remove('on');
+function openSong(id,setId){libQueue=visibleSongs().map(s=>s.id);selected=id;markPlayed();activeSet=setId||'';adjust=false;picked=null;$('adjustBar').hidden=true;$('adjustBtn').classList.remove('on');
  $('home').hidden=true;$('stage').hidden=false;stop();renderSheet();$('sheet').scrollTop=0;keepAwake();
  try{history.pushState({s:1},'')}catch(e){}}
 function goHome(){stop();$('stage').hidden=true;$('home').hidden=false;try{wake&&wake.release()}catch(e){}renderHome()}
@@ -145,7 +149,7 @@ $('back').onclick=goHome;window.addEventListener('popstate',()=>{if(!$('stage').
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('stage').hidden)keepAwake()});
 function move(d,toEnd){const ids=queue(),i=ids.indexOf(selected),n=i+d;
  if(i<0||n<0||n>=ids.length){toast(d>0?'Fim da lista':'Início da lista');return}
- selected=ids[n];picked=null;stop();renderSheet();const sh=$('sheet');sh.scrollTop=toEnd?sh.scrollHeight:0;toast(current().title)}
+ selected=ids[n];markPlayed();picked=null;stop();renderSheet();const sh=$('sheet');sh.scrollTop=toEnd?sh.scrollHeight:0;toast(current().title)}
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 function page(d){const sh=$('sheet'),top=sh.scrollTop,h=sh.clientHeight,lines=[...sh.children];
  if(d>0){if(top+h>=sh.scrollHeight-48){move(1);return}
@@ -351,18 +355,29 @@ $('editBtn').onclick=()=>{const s=current();
 
 /* ---------- biblioteca ---------- */
 function visibleSongs(){const q=$('search').value.toLocaleLowerCase(),a=$('artistFilter').value,g=$('genreFilter').value;
- return db.songs.filter(x=>(x.title+' '+getArtist(x)).toLocaleLowerCase().includes(q)&&(!a||getArtist(x)===a)&&(!g||(x.genre||'Não classificado')===g)).sort((x,y)=>x.title.localeCompare(y.title,'pt-BR'))}
-const info=s=>`<span><b>${esc(label(s))}</b><small>${esc(getArtist(s))} · ${esc(s.genre||'Não classificado')}</small></span>`;
+ return db.songs.filter(x=>(x.title+' '+getArtist(x)).toLocaleLowerCase().includes(q)&&(!a||getArtist(x)===a)&&(!g||(x.genre||'Não classificado')===g)).sort(compare())}
+/* músicas antigas não têm a data: ela é recuperada do código interno, que começa pelo horário da importação */
+const addedAt=s=>s.added||parseInt(String(s.id).slice(0,8),36)||0;
+function compare(){const txt=(a,b)=>a.localeCompare(b,'pt-BR'),pos=new Map(db.songs.map((s,i)=>[s.id,i]));
+ const alpha=(x,y)=>txt(label(x),label(y)),recent=(x,y)=>addedAt(y)-addedAt(x)||pos.get(y.id)-pos.get(x.id);
+ return {recent,alpha,
+  played:(x,y)=>(y.played||0)-(x.played||0)||alpha(x,y),
+  song:(x,y)=>txt(songName(x,getArtist(x)),songName(y,getArtist(y)))||alpha(x,y),
+  year:(x,y)=>(y.year||0)-(x.year||0)||alpha(x,y)}[pref.sort]||recent}
+const heading=s=>pref.sort==='song'?songName(s,getArtist(s))+(s.year?' ('+s.year+')':''):label(s);
+const info=s=>`<span><b>${esc(heading(s))}</b><small>${esc(getArtist(s))} · ${esc(s.genre||'Não classificado')}</small></span>`;
 function fill(sel,first,values){const old=sel.value;sel.innerHTML=`<option value="">${first}</option>`+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');sel.value=values.includes(old)?old:''}
 function renderHome(){
+ $('sortBy').value=pref.sort;
  fill($('artistFilter'),'Todos os artistas',[...new Set(db.songs.map(getArtist))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
  fill($('genreFilter'),'Todos os estilos',GENRES);
  $('yearsBtn').hidden=!$('artistFilter').value||$('artistFilter').value==='Não informado';
  const box=$('songs');box.innerHTML='';
  for(const s of visibleSongs()){const r=el('div','row');r.append(btn(info(s),()=>openSong(s.id),'item'));box.append(r)}
- if(!box.children.length)box.innerHTML=`<p class="hint">${db.songs.length?'Nenhuma música com esse filtro.':'Importe um TXT do Cifra Club, ou restaure o backup da versão 19 em ⋯.'}</p>`;
+ if(!box.children.length)box.innerHTML=`<p class="hint">${db.songs.length?'Nenhuma música com esse filtro.':'Toque em + Importar, no alto da tela, para trazer um TXT do Cifra Club, ou restaure um backup em ⋯.'}</p>`;
  renderSets()}
 $('search').oninput=$('artistFilter').onchange=$('genreFilter').onchange=renderHome;
+$('sortBy').onchange=()=>{pref.sort=$('sortBy').value;savePref();renderHome()};
 
 /* ---------- repertórios ---------- */
 let editSet='';
@@ -377,7 +392,7 @@ function renderSets(){const box=$('sets');box.innerHTML='';const set=db.sets.fin
  set.ids.forEach((id,i)=>{const s=db.songs.find(x=>x.id===id);if(!s)return;const r=el('div','row');
   r.append(el('b','',String(i+1)),btn(info(s),()=>openSong(id,set.id),'item'),btn('▲',()=>swap(i,i-1),'','Subir'),btn('▼',()=>swap(i,i+1),'','Descer'),btn('✕',()=>{set.ids.splice(i,1);persist();renderSets()},'','Retirar'));box.append(r)});
  box.append(el('p','hint','Adicionar da biblioteca:'));
- for(const s of [...db.songs].sort((a,b)=>a.title.localeCompare(b.title,'pt-BR')).filter(s=>!set.ids.includes(s.id))){const r=el('div','row');r.append(el('div','item btn',info(s)),btn('+',()=>{set.ids.push(s.id);persist();renderSets()},'pri','Adicionar'));box.append(r)}}
+ for(const s of [...db.songs].sort(compare()).filter(s=>!set.ids.includes(s.id))){const r=el('div','row');r.append(el('div','item btn',info(s)),btn('+',()=>{set.ids.push(s.id);persist();renderSets()},'pri','Adicionar'));box.append(r)}}
 $('setCreate').onclick=()=>{const name=$('setName').value.trim();if(!name)return;const t={id:uid(),name,ids:[]};db.sets.push(t);editSet=t.id;$('setName').value='';persist();renderSets()};
 function tab(sets){$('songsView').hidden=sets;$('setsView').hidden=!sets;$('tabSets').classList.toggle('on',sets);$('tabSongs').classList.toggle('on',!sets);renderHome()}
 $('tabSongs').onclick=()=>tab(false);$('tabSets').onclick=()=>tab(true);
@@ -388,9 +403,9 @@ $('files').onchange=async e=>{let added=0,replaced=0,skipped=0;
  for(const f of e.target.files){const text=await f.text(),inc=parse(text,f.name);
   const old=db.songs.find(x=>norm(x.title)===norm(inc.title)||norm(x.source)===norm(f.name)||String(x.original||'').replace(/\r\n/g,'\n').trim()===text.replace(/\r\n/g,'\n').trim());
   if(old){if(!confirm('MÚSICA JÁ IMPORTADA: '+old.title+'\n\nOK: substituir pela versão do TXT (perde ajustes).\nCancelar: manter a atual.')){skipped++;continue}
-   Object.assign(old,{lines:inc.lines,original:text,source:f.name,title:inc.title,artist:old.artist||inc.artist,adjusted:false});replaced++}
-  else{db.songs.push(inc);added++}}
- persist();renderHome();toast(added+' nova(s), '+replaced+' substituída(s), '+skipped+' ignorada(s)');e.target.value=''};
+   Object.assign(old,{lines:inc.lines,original:text,source:f.name,title:inc.title,artist:old.artist||inc.artist,adjusted:false,added:Date.now()});replaced++}
+  else{inc.added=Date.now();db.songs.push(inc);added++}}
+ persist();if(added+replaced){$('search').value=$('artistFilter').value=$('genreFilter').value=''}tab(false);toast(added+' nova(s), '+replaced+' substituída(s), '+skipped+' ignorada(s)');e.target.value=''};
 $('moreBtn').onclick=()=>{openModal('Mais opções',`<div class="row"><button id="backup" class="pri">Baixar backup</button><label class="btn">Restaurar backup<input id="restore" type="file" accept=".json,application/json" hidden></label><button id="pedal">Testar pedal</button></div><p class="hint">As músicas ficam guardadas neste navegador. Baixe um backup sempre que importar ou ajustar músicas.</p>`);
  $('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='meu-songbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
  $('restore').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.songs)||!Array.isArray(d.sets))throw Error();
