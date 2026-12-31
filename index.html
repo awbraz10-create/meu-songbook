@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e8660c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Meu SongBook 20.4</title><style>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e8660c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Meu SongBook 20.6</title><style>
 :root{--bg:#f4f2ef;--card:#fff;--ink:#1d1c1a;--mut:#6f6a63;--line:#e4dfd8;--acc:#e8660c;--ch:#d35400;--soft:#f1ece5;font-family:system-ui,Roboto,Arial,sans-serif}
 .dark{--bg:#0f1012;--card:#191b1f;--ink:#f1efec;--mut:#a09a92;--line:#2d3036;--ch:#ffa04d;--soft:#262a30}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
@@ -42,6 +42,8 @@ textarea{height:42vh;font:14px/1.4 Consolas,monospace;white-space:pre}
 .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.nav{display:flex;align-items:center;justify-content:space-between;gap:4px}
 #songsView .filters{grid-template-columns:1.6fr 1.1fr 1.1fr 1.2fr}
 @media(max-width:650px){#songsView .filters{grid-template-columns:1fr}#home .bar{flex-wrap:wrap}#home .bar h1{flex-basis:100%}}
+.dg>button{width:100%;margin-top:6px;font-size:14px}
+.ed{display:grid;grid-template-columns:34px repeat(6,minmax(44px,56px));gap:4px;justify-content:center;align-items:center;margin:10px 0}.ed button{padding:0;min-width:0}.ed small{text-align:center;color:var(--mut)}
 </style></head><body>
 <div id="home" class="screen">
 <div class="bar"><h1>🎸 Meu <span>SongBook</span></h1><button id="tabSongs" class="on">Músicas</button><button id="tabSets">Repertórios</button><label class="btn pri">+ Importar<input id="files" type="file" accept=".txt,text/plain" multiple hidden></label><button id="moreBtn" aria-label="Mais opções">⋯</button></div>
@@ -267,7 +269,7 @@ function voicings(name){
  if(sp){const seen=new Set(),add=p=>{const k=p.frets.join();if(!seen.has(k)&&list.length<12){seen.add(k);list.push(p)}};
   const low=p=>Math.min(99,...p.frets.filter(f=>f>0));
   library().filter(p=>fits(p.frets,sp)&&playable(p.frets)).sort((a,b)=>low(a)-low(b)).forEach(add);
-  if(list.length<4)generate(sp).forEach(p=>{if(list.length<6)add(p)})}
+  generate(sp).forEach(add)}
  cache.set(name,list);return list;
 }
 function diagram(name,p,i,total){
@@ -279,12 +281,18 @@ function diagram(name,p,i,total){
   g+=`<circle cx="${x}" cy="${y}" r="7.5"/>`+(n?`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" style="fill:var(--card)">${n}</text>`:'')});
  if(start>1)g+=`<text x="0" y="38" font-size="10">${start}ª</text>`;
  const nav=total>1?`<div class="nav"><button data-step="-1" aria-label="Posição anterior">◀</button><span>${i+1}/${total}</span><button data-step="1" aria-label="Próxima posição">▶</button></div>`:'';
- return `<div class="dg" data-name="${esc(name)}"><b>${esc(name)}</b><svg viewBox="0 0 110 130">${g}</svg>${nav}</div>`}
-/* posições: a escolhida por você, a do TXT e as da biblioteca */
+ return `<div class="dg" data-name="${esc(name)}"><b>${esc(name)}</b><svg viewBox="0 0 110 130">${g}</svg>${nav}<button data-new>+ Minha posição</button>${p.custom?'<button data-del>Apagar esta</button>':''}</div>`}
+/* posições próprias (vão no backup) e posições de fábrica que omitem notas */
+const chordKey=name=>{const sp=chordSpec(name);return sp?sp.root+'|'+sp.bass+'|'+[...sp.allowed].sort((a,b)=>a-b).join('.'):name};
+const EXTRA=[['A7M(9)',[-1,0,2,1,0,0],[0,0,2,1,0,0]],['E7(4/9)',[0,7,7,7,7,7],[0,1,1,1,1,1]],['Am6',[-1,0,4,5,5,-1],[0,0,1,2,3,0]]];
+function own(name){const k=chordKey(name);
+ return [...((db.custom||{})[k]||[]).map(p=>({...p,custom:true})),...EXTRA.filter(e=>chordKey(e[0])===k).map(e=>({frets:e[1],fingers:e[2]}))]}
+/* posições: as suas, a do TXT e as da biblioteca */
 function positions(name){
  const s=current(),list=[],seen=new Set();
  const add=p=>{const k=p.frets.join();if(!seen.has(k)){seen.add(k);list.push(p)}};
  const lib=voicings(name);
+ own(name).forEach(add);
  for(const song of [s,...db.songs])for(const d of chordDefinitions(song.original))if(d.name===name){
   const frets=d.frets.map(x=>/x/i.test(x)?-1:Number(x));add(lib.find(p=>p.frets.join()===frets.join())||{frets,fingers:null})}
  lib.forEach(add);
@@ -292,13 +300,34 @@ function positions(name){
  if(mine&&!list.some(p=>p.frets.join()===mine))list.push({frets:mine.split(',').map(Number),fingers:null});
  return list}
 const chosen=(name,list)=>Math.max(0,list.findIndex(p=>p.frets.join()===(current().shapes||{})[name]));
-const card=name=>{const l=positions(name),i=chosen(name,l);return l.length?diagram(name,l[i],i,l.length):''};
+const card=name=>{const l=positions(name),i=chosen(name,l);return l.length?diagram(name,l[i],i,l.length):`<div class="dg" data-name="${esc(name)}"><b>${esc(name)}</b><p class="hint">Sem desenho ainda</p><button data-new>+ Minha posição</button></div>`};
+let shown=null,ed=null;
 function showDiagrams(names){
+ shown=names;
  const clean=n=>n.replace(/^[({]+|[}]+$/g,'').replace(/^([^(]*)\)+$/,'$1');
  const list=[...new Set((names||current().lines.flatMap(l=>l.chords.map(c=>c.name))).map(clean))];
- const found=list.filter(n=>positions(n).length),missing=list.filter(n=>!positions(n).length);
- openModal(names?'Acorde':'Acordes da música',`<div class="grid">${found.map(card).join('')}</div>`+(found.length?'<p class="hint">Use ◀ ▶ para trocar a posição. A que ficar na tela é salva para esta música.</p>':'')+(missing.length?`<p class="hint">Sem desenho disponível: ${missing.map(esc).join(', ')}</p>`:''))}
-$('mBody').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(!b)return;
+ openModal(names?'Acorde':'Acordes da música',`<div class="grid">${list.map(card).join('')}</div><p class="hint">Use ◀ ▶ para trocar a posição. A que ficar na tela é salva para esta música.</p>`)}
+/* desenhar uma posição: tocar na casa marca o dedo; no alto, solta (○) ou não tocar (×) */
+function drawEditor(){
+ let h=`<p class="hint">Toque na casa para marcar o dedo (1, 2, 3, 4; o próximo toque apaga). No alto, escolha ○ (corda solta) ou × (não tocar). A corda 6, mais grossa, fica à esquerda.</p><div class="row"><label for="edStart">Primeira casa</label><select id="edStart" style="width:auto">${Array.from({length:12},(_,i)=>`<option${i+1===ed.start?' selected':''}>${i+1}</option>`).join('')}</select></div><div class="ed"><span></span>${[6,5,4,3,2,1].map(n=>`<small>${n}ª</small>`).join('')}<span></span>${ed.frets.map((f,i)=>`<button data-open="${i}">${f<0?'×':f===0?'○':'·'}</button>`).join('')}`;
+ for(let r=0;r<5;r++){const fret=ed.start+r;h+=`<small>${fret}</small>`+ed.frets.map((f,i)=>`<button data-s="${i}" data-f="${fret}" class="${f===fret?'on':''}">${f===fret?ed.fingers[i]||'●':''}</button>`).join('')}
+ $('mBody').innerHTML=h+'</div><div class="row"><button id="edSave" class="pri">Salvar posição</button><button id="edCancel">Cancelar</button></div>';
+ $('edStart').onchange=e=>{const d=Number(e.target.value)-ed.start;ed.frets=ed.frets.map(f=>f>0?f+d:f);ed.start+=d;drawEditor()};
+ $('edCancel').onclick=()=>showDiagrams(shown);
+ $('edSave').onclick=()=>{if(ed.frets.every(f=>f<0)){toast('Marque ao menos uma corda.');return}
+  const k=chordKey(ed.name),key=ed.frets.join();db.custom=db.custom||{};
+  db.custom[k]=[{frets:ed.frets,fingers:ed.fingers},...(db.custom[k]||[]).filter(p=>p.frets.join()!==key)];
+  const s=current();(s.shapes=s.shapes||{})[ed.name]=key;persist();showDiagrams(shown);toast('Posição salva')}}
+$('mBody').addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(t.hasAttribute('data-new')){const name=t.closest('.dg').dataset.name;ed={name,start:1,frets:[-1,-1,-1,-1,-1,-1],fingers:[0,0,0,0,0,0]};$('mTitle').textContent='Nova posição: '+name;drawEditor();return}
+ if(t.hasAttribute('data-del')){const name=t.closest('.dg').dataset.name,l=positions(name),key=l[chosen(name,l)].frets.join(),k=chordKey(name);
+  if(!confirm('Apagar esta posição que você criou?'))return;db.custom[k]=db.custom[k].filter(p=>p.frets.join()!==key);
+  for(const song of db.songs)if(song.shapes)for(const n in song.shapes)if(chordKey(n)===k&&song.shapes[n]===key)delete song.shapes[n];
+  persist();showDiagrams(shown);return}
+ if(d.open!==undefined){const i=+d.open;ed.frets[i]=ed.frets[i]<0?0:-1;ed.fingers[i]=0;drawEditor();return}
+ if(d.s!==undefined){const i=+d.s,f=+d.f;if(ed.frets[i]!==f){ed.frets[i]=f;ed.fingers[i]=1}else if(ed.fingers[i]<4)ed.fingers[i]++;else{ed.frets[i]=-1;ed.fingers[i]=0}drawEditor();return}
+ const b=e.target.closest('[data-step]');if(!b)return;
  const box=b.closest('.dg'),name=box.dataset.name,s=current(),l=positions(name);
  const i=(chosen(name,l)+Number(b.dataset.step)+l.length)%l.length;
  (s.shapes=s.shapes||{})[name]=l[i].frets.join();persist();box.outerHTML=diagram(name,l[i],i,l.length)});
